@@ -1,0 +1,278 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Users and Roles
+
+enum Role {
+  USER
+  ADMIN
+}
+
+model users {
+  id             Int             @id @default(autoincrement())
+  email          String          @unique
+  phone          String?
+  password_hash  String
+  user_profiles  user_profiles[]
+  user_roles     Role           @default(USER)
+  addresses      addresses[]
+  product_reviews product_reviews[]
+  carts          carts[]
+  checkouts      checkouts[]
+  refunds        refunds[]
+
+  accounts       Account[]
+  sessions       Session[]
+}
+
+model user_profiles {
+  id            Int    @id @default(autoincrement())
+  user_id       Int
+  username      String
+  profile_image String
+
+  users users @relation(fields: [user_id], references: [id])
+}
+model Account {
+  id                Int       @id @default(autoincrement())
+  userId            Int
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?   @db.Text
+  access_token      String?   @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?   @db.Text
+  session_state     String?
+
+  user users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           Int      @id @default(autoincrement())
+  sessionToken String   @unique
+  userId       Int
+  expires      DateTime
+
+  user users @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+// Addresses
+
+model addresses {
+  id          Int    @id @default(autoincrement())
+  user_id     Int
+  street      String
+  city        String
+  postal_code String
+  country     String
+  type        String
+
+  users users @relation(fields: [user_id], references: [id])
+}
+
+// Categories & Products
+
+model categories {
+  id             Int              @id @default(autoincrement())
+  name           String
+  sub_categories sub_categories[]
+  products       products[]
+}
+
+model sub_categories {
+  id          Int        @id @default(autoincrement())
+  name        String
+  category_id Int
+
+  categories categories @relation(fields: [category_id], references: [id])
+  products   products[]
+}
+
+model products {
+  id              Int                 @id @default(autoincrement())
+  name            String
+  description     String
+  brand           String
+  category_id     Int
+  sub_category_id Int
+  created_at      DateTime
+
+  categories     categories     @relation(fields: [category_id], references: [id])
+  sub_categories sub_categories @relation(fields: [sub_category_id], references: [id])
+
+  product_attributes product_attributes[]
+  product_variants   product_variants[]
+  product_media      product_media[]
+  product_reviews    product_reviews[]
+}
+
+model product_attributes {
+  id                Int    @id @default(autoincrement())
+  product_id        Int
+  features          String
+  care_instructions String
+  material          String
+
+  products products @relation(fields: [product_id], references: [id])
+}
+
+model product_variants {
+  id         Int      @id @default(autoincrement())
+  product_id Int
+  size       String
+  color      String
+  sku        String
+  price      Float
+
+  products   products   @relation(fields: [product_id], references: [id])
+  inventory  inventory?
+  cart_items cart_items[]
+  order_items order_items[]
+}
+
+model product_media {
+  id         Int    @id @default(autoincrement())
+  product_id Int
+  media_type String
+  url        String
+  alt_text   String
+
+  products products @relation(fields: [product_id], references: [id])
+}
+
+model product_reviews {
+  id         Int      @id @default(autoincrement())
+  user_id    Int
+  product_id Int
+  rating     Int
+  comment    String
+  created_at DateTime
+
+  users    users    @relation(fields: [user_id], references: [id])
+  products products @relation(fields: [product_id], references: [id])
+}
+
+// Inventory
+
+model inventory {
+  id         Int              @id @default(autoincrement())
+  variant_id Int              @unique
+  quantity   Int
+  in_stock   Boolean
+
+  product_variants product_variants @relation(fields: [variant_id], references: [id])
+}
+
+// Cart & Checkout
+
+model carts {
+  id         Int         @id @default(autoincrement())
+  user_id    Int
+  created_at DateTime
+
+  users      users      @relation(fields: [user_id], references: [id])
+  cart_items cart_items[]
+  checkouts  checkouts[]
+}
+
+model cart_items {
+  id                 Int    @id @default(autoincrement())
+  cart_id            Int
+  product_variant_id Int
+  quantity           Int
+  price_at_time      Float
+
+  carts            carts            @relation(fields: [cart_id], references: [id])
+  product_variants product_variants @relation(fields: [product_variant_id], references: [id])
+}
+
+model checkouts {
+  id              Int       @id @default(autoincrement())
+  user_id         Int
+  cart_id         Int
+  payment_method  String
+  shipping_method String
+  shipping_cost   Float
+  created_at      DateTime
+
+  users   users   @relation(fields: [user_id], references: [id])
+  carts   carts   @relation(fields: [cart_id], references: [id])
+  orders  orders[]
+  payments payments[]
+}
+
+// Orders & Payments
+
+model orders {
+  id           Int       @id @default(autoincrement())
+  checkout_id  Int
+  status       String
+  created_at   DateTime
+
+  checkouts   checkouts   @relation(fields: [checkout_id], references: [id])
+  order_items order_items[]
+  refunds     refunds[]
+}
+
+model order_items {
+  id                 Int    @id @default(autoincrement())
+  order_id           Int
+  product_variant_id Int
+  quantity           Int
+  unit_price         Float
+
+  orders           orders           @relation(fields: [order_id], references: [id])
+  product_variants product_variants @relation(fields: [product_variant_id], references: [id])
+}
+
+model payments {
+  id              Int      @id @default(autoincrement())
+  checkout_id     Int
+  amount          Float
+  refunded_amount Float
+  status          String
+  transaction_id  String
+  paid_at         DateTime
+
+  checkouts checkouts @relation(fields: [checkout_id], references: [id])
+  refunds   refunds[]
+}
+
+model refunds {
+  id         Int      @id @default(autoincrement())
+  order_id   Int
+  payment_id Int
+  user_id    Int
+  reason     String
+  refunded_at DateTime
+
+  orders   orders   @relation(fields: [order_id], references: [id])
+  payments payments @relation(fields: [payment_id], references: [id])
+  users    users    @relation(fields: [user_id], references: [id])
+}
+
